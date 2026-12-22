@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mes examens — Département ELT</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(135deg,#1E3A8A,#1D4ED8 60%,#0F766E);font-family:Arial,Helvetica,sans-serif;color:#0f172a}
+.card{background:#fff;border-radius:14px;padding:28px 30px;width:min(460px,92vw);box-shadow:0 12px 40px #0006;text-align:center;margin:6vh auto 0}
+h1{margin:6px 0 2px;font-size:19px;color:#1E3A8A}p.s{margin:4px 0 16px;color:#64748B;font-size:12.5px}
+.tabs{display:flex;gap:6px;margin-bottom:14px}.tabs button{flex:1;padding:9px 6px;border:1.5px solid #CBD5E1;background:#F8FAFC;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:bold;color:#334155}.tabs button.on{background:#1D4ED8;color:#fff;border-color:#1D4ED8}
+input[type=text],input[type=password]{width:100%;padding:12px 14px;border:1.5px solid #CBD5E1;border-radius:8px;font-size:15px;margin-bottom:10px}
+.go{width:100%;padding:12px;border:0;border-radius:8px;background:#1D4ED8;color:#fff;font-size:15px;font-weight:bold;cursor:pointer}.go:disabled{opacity:.6}
+.rm{font-size:12px;color:#475569;text-align:left;margin:0 0 10px;display:block}#err{color:#B91C1C;font-size:13px;min-height:18px;margin-top:10px;font-weight:bold}.f{margin-top:14px;font-size:11px;color:#94A3B8}
+#fiche{display:none;background:#F1F5F9;min-height:100vh}#bar{background:#1E3A8A;color:#fff;padding:10px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}#bar b{flex:1;min-width:160px}#bar button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:pointer;background:#fff;color:#1E3A8A}
+#body{max-width:1100px;margin:0 auto;padding:14px}.cons{background:#fff;border:2px solid #1D4ED8;border-radius:10px;padding:14px 18px}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0 10px}th{background:#E2E8F0;text-align:left}th,td{border:1px solid #CBD5E1;padding:5px 7px}h2{color:#1E3A8A;margin:4px 0 8px}h3{color:#1E3A8A;font-size:14px;margin:14px 0 4px}.warn{color:#B91C1C;font-weight:bold}.note{color:#64748B;font-size:12.5px}.qrbox svg{width:150px;height:150px;border:1px solid #999;display:block;margin:0 auto}
+#app{position:fixed;inset:0;width:100%;height:100%;border:0;display:none;background:#F1F5F9}
+@media print{body{background:#fff}#bar{display:none}#body{padding:0}.cons{border:0}}
+</style></head><body>
+<div class="card" id="login"><h1>Surveillances des examens</h1><p class="s">Faculté de génie électrique · Département ELT</p>
+<div class="tabs"><button class="on" data-k="e">🎓 Étudiant</button><button data-k="t">🧑‍🏫 Enseignant</button><button data-k="a">🛠 Administrateur</button></div>
+<form id="f" onsubmit="return false"><input type="text" id="v" autocomplete="off" autocapitalize="off"><label class="rm" id="rml"><input type="checkbox" id="rm" checked> Mémoriser sur cet appareil</label><button class="go" id="go">Accéder</button></form><div id="err"></div><div id="diag" style="display:none;margin-top:12px;background:#FEF2F2;color:#7F1D1D;border-radius:8px;padding:10px;font-size:12.5px;text-align:left"></div>
+<div class="f">Chacun n'accède qu'à sa propre fiche.</div></div>
+<div id="fiche"><div id="bar"><b id="who"></b><button id="bp">🖨 Imprimer</button><button id="bq">⬇ Télécharger mon code QR</button><button id="bl">Se déconnecter</button></div><div id="body"></div></div>
+<iframe id="app" title="Tableau de bord"></iframe>
+<script>
+const SALT="mA/3t7AYOdfrF6za86O5Hg==",PITER=40000,ITER=600000;
+const te=new TextEncoder(),ub=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const nkey=a=>String(a||'').trim().split(/\s+/).map(norm).filter(Boolean).sort().join('|');
+const idOf=(k,v)=>k==='e'?'e:'+String(v).replace(/[^0-9a-zA-Z]/g,'').toLowerCase():'t:'+nkey(v);
+const $=i=>document.getElementById(i);let K='e',HTML0=null,PW=null;
+const LAB={e:['Votre matricule','Matricule étudiant'],t:['Nom et prénom exacts','Nom et prénom (exacts)'],a:['Mot de passe administrateur','Mot de passe']};
+function setK(k){K=k;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));const v=$('v');v.type=k==='a'?'password':'text';v.placeholder=LAB[k][1];v.value='';$('rml').style.display=k==='a'?'none':'block';$('err').textContent='';v.focus()}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setK(b.dataset.k));
+async function gunzip(u8){return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+async function derP(idstr){const m=await crypto.subtle.importKey('raw',te.encode(idstr),'PBKDF2',false,['deriveBits']);const b=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:ub(SALT),iterations:PITER,hash:'SHA-256'},m,384));return {id:[...b.slice(0,16)].map(x=>x.toString(16).padStart(2,'0')).join(''),key:b.slice(16)}}
+async function derive(pw,salt){const m=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:ITER,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+function show(o){$('login').style.display='none';$('fiche').style.display='block';$('who').textContent=o.n;$('body').innerHTML=o.h;document.title=o.n+' — Mes examens'}
+async function openPerson(k,v,remember){const e=$('err'),b=$('go');e.textContent='';b.disabled=true;
+ try{if(!window.crypto||!crypto.subtle)throw new Error('nav');const idstr=idOf(k,v);if(idstr.length<4)throw 0;const d=await derP(idstr);
+  const r=await fetch('data/'+d.id[0]+'.bin',{cache:'no-store'});if(!r.ok||/text\/html/.test(r.headers.get('content-type')||''))throw 'nofile';const sh=new Uint8Array(await r.arrayBuffer());let p=0,x=null;while(p+20<=sh.length){const hh=[...sh.slice(p,p+16)].map(c=>c.toString(16).padStart(2,'0')).join(''),n=((sh[p+16]<<24)|(sh[p+17]<<16)|(sh[p+18]<<8)|sh[p+19])>>>0;if(hh===d.id){x=sh.slice(p+20,p+20+n);break}p+=20+n}if(!x)throw 0;
+  const ck=await crypto.subtle.importKey('raw',d.key,'AES-GCM',false,['decrypt']);const gz=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:x.slice(0,12)},ck,x.slice(12)));
+  const o=JSON.parse(new TextDecoder().decode(await gunzip(gz)));show(o);if(remember)localStorage.setItem('elt_id',JSON.stringify({k,v}));else localStorage.removeItem('elt_id')}
+ catch(x){localStorage.removeItem('elt_id');$('login').style.display='block';e.textContent=x==='nofile'?'Fichiers des fiches introuvables sur le serveur : le dossier « data » n’a pas été déployé. Redéposez-le puis cliquez sur Publish.':x&&x.message==='nav'?'Ouvrez cette page avec un navigateur récent (Chrome, Edge, Firefox, Safari).':(k==='e'?'Matricule non reconnu.':'Nom non reconnu : saisissez vos nom et prénom exacts.')}
+ b.disabled=false}
+async function openAdmin(pw){const e=$('err'),b=$('go');e.textContent='';b.disabled=true;b.textContent='Vérification…';
+ try{const r=await fetch('admin.bin',{cache:'no-store'});if(!r.ok)throw 0;const x=new Uint8Array(await r.arrayBuffer());const k=await derive(pw,x.slice(0,16));
+  const gz=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:x.slice(16,28)},k,x.slice(28)));HTML0=new TextDecoder().decode(await gunzip(gz));PW=pw;
+  const fr=$('app');fr.onload=()=>{try{fr.contentWindow.postMessage({elt:'role',role:'admin'},'*')}catch(_){}};fr.srcdoc=HTML0;fr.style.display='block';$('login').style.display='none'}
+ catch(x){await new Promise(r=>setTimeout(r,900));e.textContent='Mot de passe incorrect.'}
+ b.disabled=false;b.textContent='Accéder'}
+$('f').onsubmit=()=>{const v=$('v').value.trim();if(!v){$('err').textContent='Champ obligatoire.';return false}K==='a'?openAdmin(v):openPerson(K,v,$('rm').checked);return false};
+$('bp').onclick=()=>window.print();
+$('bl').onclick=()=>{localStorage.removeItem('elt_id');location.hash='';location.reload()};
+$('bq').onclick=()=>{const s=document.querySelector('#body svg');if(!s)return alert('Code QR indisponible.');const x=new XMLSerializer().serializeToString(s),im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=600;const g=c.getContext('2d');g.imageSmoothingEnabled=false;g.fillStyle='#fff';g.fillRect(0,0,600,600);g.drawImage(im,0,0,600,600);c.toBlob(bl=>{const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download='Mon_code_QR.png';document.body.appendChild(a);a.click();a.remove()})};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(x)};
+window.addEventListener('message',async ev=>{const d=ev.data;if(!d)return;
+ if(d.elt==='export'){alert('Pour publier vos modifications : Espace Administration › 🌐 Publier le site.');return}
+ if(d.elt!=='adminbin'||!HTML0||!PW)return;
+ try{const emb=JSON.stringify({sig:d.sig,ops:d.ops,txt:d.txt||{},det:d.det||{},stt:d.stt||{},adm:d.adm||null,url:d.url||''}).replace(/</g,'\\u003c');
+  const html=HTML0.replace(/\/\*EO\*\/[\s\S]*?\/\*EE\*\//,()=>'/*EO*/'+emb+'/*EE*/');
+  const gz=await new Response(new Blob([html]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),k=await derive(d.pw,salt),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,gz));
+  const out=new Uint8Array(28+ct.length);out.set(salt);out.set(iv,16);out.set(ct,28);ev.source.postMessage({elt:'adminbin-res',buf:out.buffer},'*',[out.buffer])}
+ catch(x){ev.source.postMessage({elt:'adminbin-res',err:String(x.message||x)},'*')}});
+(async function(){try{if(location.protocol==='file:'){$('diag').style.display='block';$('diag').innerHTML='⚠ Cette page est ouverte depuis votre ordinateur (fichier local). Elle ne fonctionne qu\'à partir de son adresse web (https://…netlify.app).'}else{const r=await fetch('admin.bin',{method:'HEAD',cache:'no-store'}),r2=await fetch('data/0.bin',{method:'HEAD',cache:'no-store'});if(!r.ok||!r2.ok||/text\/html/.test((r.headers.get('content-type')||'')+(r2.headers.get('content-type')||''))){$('diag').style.display='block';$('diag').innerHTML='⚠ Les fichiers du site sont introuvables sur le serveur (admin.bin / data). Le déploiement est incomplet : redéposez le contenu complet du ZIP « Site_ELT_examens.zip ».'}}}catch(e){$('diag').style.display='block';$('diag').textContent='⚠ Connexion impossible au serveur du site.'}})();
+(function(){setK('e');const p=new URLSearchParams(location.hash.replace(/^#/,''));
+ if(p.get('q')){history.replaceState(null,'',location.pathname);openPerson('e',p.get('q'),true);return}
+ if(p.get('t')||p.get('c')){const n=p.get('t')||p.get('c');history.replaceState(null,'',location.pathname);openPerson('t',n,true);return}
+ try{const s=JSON.parse(localStorage.getItem('elt_id')||'null');if(s&&s.k&&s.v)openPerson(s.k,s.v,true)}catch(_){}})();
+</script></body></html>
